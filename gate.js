@@ -1,0 +1,44 @@
+// The way in: a real door with a fingerprint lock. Plates were rendered in the same engine as the room and sit on real planes, so it costs almost nothing to draw.
+export const POSE = por => por ? { p:[[60,140,606],[74,134,500],[60,146,392],[55,154,322],[58,156,272]], l:[[56,112,300],[66,114,300],[80,112,240],[140,104,110],[222,92,20]], f:58 }
+                               : { p:[[72,138,560],[80,132,470],[62,144,384],[55,154,320],[58,156,272]], l:[[64,116,300],[72,117,300],[84,112,240],[142,104,110],[222,92,20]], f:50 };
+export async function makeGate({THREE, T, tex, COMMON}){
+  const [w,d,f] = await Promise.all(['wall','door','floor'].map(n => tex(`gate/${n}.webp`, {clamp:true, full:true, an:4}))); const S = {"wall": [0.0017439, 13.27478], "door": [0.0024175, 11.55691], "floor": [0.0016065, 11.79991]};
+  const g = new THREE.Group(), leaf = new THREE.Group(), lever = new THREE.Group(), K = {value:1}, A = {value:0}, st = {value:new THREE.Vector4(0,0,0,0)}, tm = {value:0};
+  const V = 'out vec2 u; out vec3 vW,vN; void main(){ u=uv; vec4 q=modelMatrix*vec4(position,1.); vW=q.xyz; vN=mat3(modelMatrix)*normal; gl_Position=projectionMatrix*viewMatrix*q; }';
+  const H = COMMON+'in vec2 u; in vec3 vW,vN; out vec4 o; uniform sampler2D t; uniform vec2 s; uniform float K,A,m; vec3 dec(vec2 q){ vec3 v=texture(t,q).rgb; return s.x*(exp2(v*s.y)-1.); }';
+  const mat = (t,s,body,x={}) => new THREE.ShaderMaterial({glslVersion:THREE.GLSL3, side:THREE.DoubleSide, depthFunc:x.top?THREE.AlwaysDepth:THREE.LessEqualDepth, uniforms:{t:{value:t}, s:{value:new THREE.Vector2(...s)}, K, A, m:{value:x.m??1}}, vertexShader:V, fragmentShader:H+`void main(){ vec3 c=dec(u)*m; ${body} o=vec4(c*K,1.); }`});
+  const quads = (list, m) => { const p=[], uv=[], n=[], ix=[]; for(const [a,b,c,e,q] of list){ const i=p.length/3; for(const v of [a,b,c,e]) { const r=T(...v); p.push(r.x,r.y,r.z); n.push(0,0,-1); } uv.push(...q.flat()); ix.push(i,i+1,i+2,i,i+2,i+3); } const G = new THREE.BufferGeometry(); G.setAttribute('position',new THREE.Float32BufferAttribute(p,3)); G.setAttribute('normal',new THREE.Float32BufferAttribute(n,3)); G.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); G.setIndex(ix); const M = new THREE.Mesh(G,m); M.frustumCulled = false; return M; };
+  // wall with a hole for the door
+  const X0=-150,X1=260,Y1=288, wu=(x,y)=>[(X1-x)/(X1-X0),y/Y1], wq=(a,b,y0,y1)=>[[a,y0,302.6],[b,y0,302.6],[b,y1,302.6],[a,y1,302.6],[wu(a,y0),wu(b,y0),wu(b,y1),wu(a,y1)]];
+  g.add(quads([wq(X0,14,0,Y1),wq(91,X1,0,Y1),wq(14,91,206,Y1)], mat(w,S.wall,'',{top:1,m:.8}))); g.children[0].renderOrder = 10;
+  // floor, with the light that spills out as the door opens
+  const fu=(x,z)=>[(X1-x)/(X1-X0),(620-z)/320]; g.add(quads([[[X0,.2,620],[X1,.2,620],[X1,.2,300],[X0,.2,300],[fu(X0,620),fu(X1,620),fu(X1,300),fu(X0,300)]]], mat(f,S.floor,'vec2 q=vec2(vW.x*100.,-vW.z*100.-300.); float e=8.+q.y*.42; float k=smoothstep(14.-e*.5-6.,14.+4.,q.x+q.y*.05)*(1.-smoothstep(91.-4.,91.+e*.5+6.,q.x+q.y*.05))*exp(-q.y/95.); c*=.6; c+=vec3(.12,.080,.045)*k*A*(.35+c*4.);',{top:1}))); g.children[1].renderOrder = 9;
+  // reveal between the outside casing and the inside frame
+  const jd=[[.05,.5],[.05,.5],[.05,.5],[.05,.5]]; g.add(quads([[[14.15,0,302.6],[14.15,0,292.2],[14.15,206,292.2],[14.15,206,302.6],jd],[[90.85,0,302.6],[90.85,0,292.2],[90.85,206,292.2],[90.85,206,302.6],jd],[[14,205.85,302.6],[91,205.85,302.6],[91,205.85,292.2],[14,205.85,292.2],jd],[[14,.1,303],[91,.1,303],[91,.1,293],[14,.1,293],jd]], mat(d,S.door,'c+=vec3(.10,.062,.034)*A*.5;',{m:.34})));
+  // leaf, hinged on the far side from the lock
+  const px=14,pz=300; leaf.position.copy(T(px,0,pz)); const lq=(x,y,z)=>[x-px,y,z-pz], du=(x,y)=>[(99.5-x)/94,y/214], L=[lq(14,.4,300),lq(91,.4,300),lq(91,205.8,300),lq(14,205.8,300),[du(14,.4),du(91,.4),du(91,205.8),du(14,205.8)]];
+  leaf.add(quads([L], mat(d,S.door,'')), quads([[lq(90.9,.4,300),lq(90.9,.4,296),lq(90.9,205.8,296),lq(90.9,205.8,300),jd]], mat(d,S.door,'',{m:.8})), quads([[...[[14,.4],[91,.4],[91,205.8],[14,205.8]].map(([x,y])=>lq(x,y,296)),[du(14,.4),du(91,.4),du(91,205.8),du(14,205.8)]]], mat(d,S.door,'',{m:.5})));
+  // lever
+  const lm = new THREE.ShaderMaterial({glslVersion:THREE.GLSL3, uniforms:{K,A}, vertexShader:V, fragmentShader:'precision highp float; in vec2 u; in vec3 vW,vN; out vec4 o; uniform float K,A; void main(){ vec3 n=normalize(vN), v=normalize(cameraPosition-vW), r=reflect(-v,n); float f=.05+.95*pow(1.-max(dot(n,v),0.),5.); float top=smoothstep(.55,.98,r.y), side=smoothstep(.72,.97,dot(r,normalize(vec3(.75,.1,-.55)))); vec3 c=vec3(.0032,.0031,.0032)*(.6+.8*max(n.y,0.))+(vec3(.55,.40,.26)*top+vec3(.9,.62,.38)*side)*(.055+.5*f); o=vec4(c*K,1.); }'});
+  { const b = new THREE.Mesh(new THREE.CapsuleGeometry(.0098,.140,8,20), lm); b.rotation.z = Math.PI/2; b.scale.set(1.15,1,.85); b.position.copy(T(-6.6,0,4.6)); const s = new THREE.Mesh(new THREE.CylinderGeometry(.0092,.0092,.036,20), lm); s.rotation.x = Math.PI/2; s.position.copy(T(0,0,2.8)); lever.add(b,s); lever.position.copy(T(83.5-px,101.6,302-pz)); leaf.add(lever); }
+  // fingerprint pad
+  const pad = quads([[lq(80.2,115.6,302.5),lq(86.8,115.6,302.5),lq(86.8,127.4,302.5),lq(80.2,127.4,302.5),[[1,0],[0,0],[0,1],[1,1]]]], new THREE.ShaderMaterial({glslVersion:THREE.GLSL3, transparent:true, depthWrite:false, side:THREE.DoubleSide, blending:THREE.AdditiveBlending, uniforms:{K,st,tm}, vertexShader:V, fragmentShader:COMMON+`in vec2 u; in vec3 vW,vN; out vec4 o; uniform float K,tm; uniform vec4 st;
+    void main(){ vec2 q=(u-.5)*vec2(6.6,11.8); q.y+=1.1; float r=length(q), px=fwidth(r)+.02; float ring=smoothstep(.10+px,.10,abs(r-2.45)); float a=atan(q.x,q.y)/6.2832; a=fract(a); float prog=step(a,st.x);
+      vec2 f=q*vec2(1.12,.86)+vec2(0.,.28); float rr=length(f)+.10*sin(atan(f.x,f.y)*3.+1.)*smoothstep(.2,1.4,length(f)); float ln=smoothstep(.22,.62,.5+.5*cos(rr*19.)); float mk=smoothstep(1.72,1.5,length(q*vec2(1.18,.92))); float cut=smoothstep(-.1,.12,abs(f.x+.25*f.y)-.06-.10*step(f.y,-.3)); float fp=ln*mk*cut;
+      vec3 amber=vec3(1.,.52,.20), white=vec3(.75,.92,1.), green=vec3(.22,1.,.46); float pulse=.55+.45*sin(tm*2.4);
+      vec3 col=mix(mix(amber,white,st.y),green,st.z); float sweep=exp(-pow((q.y-mix(-2.2,2.2,fract(st.w)))*3.2,2.))*st.y*(1.-st.z)*step(r,2.35);
+      float e=ring*mix(.30+.35*pulse,mix(.14,1.5,prog),st.y)*(1.+st.z)+fp*(.26+.20*pulse+.55*st.y+.7*st.z)+sweep*.7+exp(-r*r*.16)*.018*(1.+st.y*3.+st.z*3.); vec2 dt=vec2(q.x,q.y-5.0); e+=smoothstep(.16,.10,length(dt))*(.5+st.z*1.5);
+      o=vec4(col*e*.55*K,1.); }`})); pad.renderOrder = 2; leaf.add(pad);
+  g.add(leaf); g.updateMatrixWorld(true);
+  // sound: a soft beep, a two-note yes, the bolt
+  let ac = null; const tone = (f,t,d,v,ty='sine',f2) => { const o=ac.createOscillator(), a=ac.createGain(); o.type=ty; o.frequency.setValueAtTime(f,t); if(f2) o.frequency.exponentialRampToValueAtTime(f2,t+d); a.gain.setValueAtTime(0,t); a.gain.linearRampToValueAtTime(v,t+.008); a.gain.exponentialRampToValueAtTime(.0001,t+d); o.connect(a).connect(ac.destination); o.start(t); o.stop(t+d+.02); };
+  const noise = (t,d,v,fc,q=1,ty='bandpass') => { const n=Math.floor(ac.sampleRate*d), b=ac.createBuffer(1,n,ac.sampleRate), x=b.getChannelData(0); for(let i=0;i<n;i++) x[i]=(Math.random()*2-1)*Math.pow(1-i/n,2.2); const s=ac.createBufferSource(), f=ac.createBiquadFilter(), a=ac.createGain(); s.buffer=b; f.type=ty; f.frequency.value=fc; f.Q.value=q; a.gain.value=v; s.connect(f).connect(a).connect(ac.destination); s.start(t); };
+  const sound = () => { try { const AC = window.AudioContext||window.webkitAudioContext; if(!AC) return; ac = new AC(); ac.resume(); const t = ac.currentTime+.02; tone(1250,t,.07,.05); tone(1480,t+.92,.09,.06); tone(1975,t+1.02,.16,.06); noise(t+1.18,.05,.5,1900,2); tone(150,t+1.18,.09,.22,'triangle',70); noise(t+1.30,.05,.35,1200,2); tone(110,t+1.31,.10,.22,'triangle',55); noise(t+1.5,1.3,.10,320,.7,'lowpass'); setTimeout(()=>ac.close().catch(()=>{}),4200); } catch(e){} };
+  const c01 = x => Math.min(1,Math.max(0,x)), sm = x => { x=c01(x); return x*x*x*(x*(x*6-15)+10); };
+  const cp = pts => new THREE.CatmullRomCurve3(pts.map(q=>T(...q)),false,'centripetal');
+  const G = { g, on:true, t:-1, dur:4.9, K, por:null, sound,
+    path(por){ if(this.por!==por){ this.por = por; const q = POSE(por); this.P = cp(q.p); this.L = cp(q.l); this.f = q.f; } },
+    pose(por, out){ this.path(por); const k = this.t<0?0:sm(this.t/this.dur); this.P.getPoint(k,out.p); this.L.getPoint(k,out.l); out.k = k; out.f = this.f; return out; },
+    set(now){ const t=this.t; tm.value = now; const s = c01(t/.92), ok = c01((t-.94)*9); st.value.set(t<0?0:s, t<0?0:c01(t*8), ok, t<0?0:s*1.999); lever.rotation.z = .62*(sm((t-1.16)/.22)-sm((t-2.1)/.4)); const a = sm((t-1.42)/1.95); leaf.rotation.y = -1.80*a; A.value = this.lit*a; leaf.updateMatrixWorld(true); }, lit:1, get open(){ return this.t>1.36; } };
+  return G;
+}
