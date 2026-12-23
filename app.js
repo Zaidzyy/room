@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { Reflector } from 'reflector';
 let MD = null; const decoder = async () => { try { const m = (await import('meshopt')).MeshoptDecoder; await m.ready; MD = m; } catch(e) { MD = (await import('meshopt-js')).MeshoptDecoder; } };
-import * as SH from './shaders.js?v=55e90911';
-import { makeGate } from './gate.js?v=55e90911';
-import { SPOTS, TOUR, CIRC, SCENES, EXTRAS, SWAPS } from './data.js?v=55e90911';
+import * as SH from './shaders.js?v=19fa2bb4';
+import { makeGate } from './gate.js?v=19fa2bb4';
+import { SPOTS, TOUR, CIRC, SCENES, EXTRAS, SWAPS } from './data.js?v=19fa2bb4';
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
 const T = (x,y,z) => new THREE.Vector3(x/100, y/100, -z/100);
@@ -21,7 +21,7 @@ const NEAR = .03, FAR = 60, cam = new THREE.PerspectiveCamera(66, 1, NEAR, FAR);
 
 // ---------- loading
 let got = 0, want = 1; const prog = () => { $('ld-b').style.transform = `scaleX(${Math.min(1,got/want)})`; };
-async function grab(u, kind='arrayBuffer') { const r = await fetch(u+'?v=55e90911'); if(!r.ok) throw new Error(u+' '+r.status); const rd = r.body && r.body.getReader(); if(!rd) { const b = await r[kind](); return b; }
+async function grab(u, kind='arrayBuffer') { const r = await fetch(u+'?v=19fa2bb4'); if(!r.ok) throw new Error(u+' '+r.status); const rd = r.body && r.body.getReader(); if(!rd) { const b = await r[kind](); return b; }
   const ch = []; for(;;){ const {done,value} = await rd.read(); if(done) break; ch.push(value); got += value.length; prog(); } const b = new Blob(ch); return kind==='json' ? JSON.parse(await b.text()) : kind==='blob' ? b : b.arrayBuffer(); }
 const unb64 = buf => { const s = atob(new TextDecoder().decode(buf).trim()), u = new Uint8Array(s.length); for(let i=0;i<u.length;i++) u[i] = s.charCodeAt(i); return u.buffer; };
 async function gunzip(buf){ let a = new Uint8Array(buf); if(a[0]!==0x1f||a[1]!==0x8b){ buf = unb64(buf); a = new Uint8Array(buf); } if(a[0]!==0x1f||a[1]!==0x8b) return buf; return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }
@@ -139,14 +139,14 @@ const boot = async () => {
   // ---------- pointer. Drag right = look right, drag down = look down, .0038 rad per pixel
   const turn = (dx,dy) => { const k = .0038/Math.max(1,zoom); look.x -= dx*k; look.y -= dy*k; };
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let ptr = new Map(), moved = 0, pinch = 0;
-  canvas.addEventListener('pointerdown', e => { if(document.pointerLockElement) return; canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId,[e.clientX,e.clientY]); moved = 0; if(ptr.size===2){ const [a,b]=[...ptr.values()]; pinch = Math.hypot(a[0]-b[0],a[1]-b[1])/zoom; } canvas.classList.add('drag'); });
+  const down = e => { if(document.pointerLockElement) return; canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId,[e.clientX,e.clientY]); moved = 0; if(ptr.size===2){ const [a,b]=[...ptr.values()]; pinch = Math.hypot(a[0]-b[0],a[1]-b[1])/zoom; } canvas.classList.add('drag'); }; canvas.addEventListener('pointerdown', down);
   canvas.addEventListener('pointermove', e => { const p = ptr.get(e.pointerId); if(!p) return; const dx = e.clientX-p[0], dy = e.clientY-p[1]; p[0]=e.clientX; p[1]=e.clientY; moved += Math.abs(dx)+Math.abs(dy); if(ptr.size===2){ const [a,b]=[...ptr.values()]; zoom = clamp(Math.hypot(a[0]-b[0],a[1]-b[1])/pinch,.85,3); return; } if(moved<4) return; if(gated) return; if(tour.on) tour.stop(); turn(dx,dy); });
   const up = e => { if(!ptr.has(e.pointerId)) return; ptr.delete(e.pointerId); canvas.classList.remove('drag'); if(moved<6 && ptr.size===0 && e.type==='pointerup') tap(e.clientX,e.clientY); }; canvas.addEventListener('pointerup',up); canvas.addEventListener('pointercancel',up);
   canvas.addEventListener('wheel', e => { e.preventDefault(); if(gated) return; zoom = clamp(zoom*Math.exp(-e.deltaY*.0012),.85,3); }, {passive:false});
   document.addEventListener('pointerlockchange', () => { $('ret').hidden = document.pointerLockElement!==canvas; keys.clear(); }); document.addEventListener('mousemove', e => { if(document.pointerLockElement===canvas && active===null && !tour.on) turn(e.movementX*.64, e.movementY*.64); }); canvas.addEventListener('click', () => { if(document.pointerLockElement===canvas) tap(innerWidth/2,innerHeight/2); });
   function dirAt(x,y){ ndc.set(x/innerWidth*2-1, 1-y/innerHeight*2); ray.setFromCamera(ndc,cam); return ray.ray; }
   function hitBox(r,b){ const bx = new THREE.Box3(T(b[0],b[1],b[5]),T(b[3],b[4],b[2])); const h = r.intersectBox(bx,new THREE.Vector3()); return h ? h.distanceTo(r.origin) : Infinity; }
-  function tap(x,y){ if(gated){ knock(); return; } if(tour.on){ tour.stop(); return; } const r = dirAt(x,y); const best = ACT.map(a => [hitBox(r,a.b),a]).filter(a => a[0]<4.5).sort((a,b) => a[0]-b[0])[0]; let tf = r.direction.y<-.05 ? -r.origin.y/r.direction.y : Infinity; if(best && best[0]<tf && !blocked(r,best[0])){ best[1].f(); return; } if(active!==null){ release(); return; } if(tf<7){ const p = r.at(tf,new THREE.Vector3()); if(free(p.x*100,-p.z*100)){ p.y=pos.y; glide = p; ping(x,y); } } }
+  function tap(x,y){ if(gated){ knock(); return; } if(tour.on){ tour.stop(); return; } { let bi = -1, bd = 26; el.forEach((b,i) => { if(!b._on) return; const d = Math.hypot(b._x-x,b._y-y); if(d<bd){ bd = d; bi = i; } }); if(bi>=0){ spot(bi); return; } } const r = dirAt(x,y); const best = ACT.map(a => [hitBox(r,a.b),a]).filter(a => a[0]<4.5).sort((a,b) => a[0]-b[0])[0]; let tf = r.direction.y<-.05 ? -r.origin.y/r.direction.y : Infinity; if(best && best[0]<tf && !blocked(r,best[0])){ best[1].f(); return; } if(active!==null){ release(); return; } if(tf<7){ const p = r.at(tf,new THREE.Vector3()); if(free(p.x*100,-p.z*100)){ p.y=pos.y; glide = p; ping(x,y); } } }
   const SOL = [[145,0,0,315,60,212],[125,200,0,380,263,35],[0,22,126,40,74,200],[386,70,0,526,76,60],[348,0,294,460,277,300],[97,0,294,112,277,300]];
   const blocked = (r,d) => SOL.concat(groups.x_chair?.[0]?.visible?[[438,44,103,491,132,145]]:[]).some(s => hitBox(r,s) < d-.12);
   function ping(x,y){ const p = $('ping'); p.style.left=x+'px'; p.style.top=y+'px'; p.classList.remove('go'); void p.offsetWidth; p.classList.add('go'); }
@@ -161,9 +161,10 @@ const boot = async () => {
   { const j = $('joy'), k = $('joy-k'); let id = null, c = [0,0]; j.addEventListener('pointerdown', e => { id=e.pointerId; j.setPointerCapture(id); const b=j.getBoundingClientRect(); c=[b.left+b.width/2,b.top+b.height/2]; mv(e); }); const mv = e => { if(e.pointerId!==id) return; let x=(e.clientX-c[0])/44, y=(e.clientY-c[1])/44; const l=Math.hypot(x,y); if(l>1){x/=l;y/=l;} joy={x,y}; k.style.transform=`translate(${x*30}px,${y*30}px)`; }; j.addEventListener('pointermove',mv); const en = e => { if(e.pointerId!==id) return; id=null; joy={x:0,y:0}; k.style.transform=''; }; j.addEventListener('pointerup',en); j.addEventListener('pointercancel',en); }
 
   // ---------- hotspots
-  const hs = $('spots'), vis = s => !s.g || groups[s.g]?.[0]?.visible; const el = SPOTS.map((s,i) => { const b = document.createElement('button'); b.className='hs'; b.setAttribute('aria-label',s.n); b.innerHTML='<i></i>'; const sp = document.createElement('span'); sp.textContent = s.n; b.append(sp); b.onclick = () => { tour.stop(); spot(i); }; hs.append(b); s.v = T(...s.a); return b; });
+  const hs = $('spots'), vis = s => !s.g || groups[s.g]?.[0]?.visible; const el = SPOTS.map((s,i) => { const b = document.createElement('button'); b.className='hs'; b.setAttribute('aria-label',s.n); b.innerHTML='<i></i>'; const sp = document.createElement('span'); sp.textContent = s.n; b.append(sp); b.onclick = e => { if(e.detail===0){ tour.stop(); spot(i); } }; hs.append(b); s.v = T(...s.a); return b; });
+  hs.addEventListener('pointerdown', e => { if(e.button===0 || e.pointerType!=='mouse') down(e); });
   let showSpots = true; const v3 = new THREE.Vector3();
-  let psf = 0; function placeSpots(force){ const w=innerWidth,h=innerHeight; psf++; for(let i=0;i<el.length;i++){ const s=SPOTS[i], b=el[i]; v3.copy(s.v).project(cam); const d = s.v.distanceTo(pos); let on = showSpots && !gated && active===null && !tour.on && !fly && vis(s) && v3.z<1 && Math.abs(v3.x)<.97 && Math.abs(v3.y)<.93 && d<(s.r||4.4); if(on && !s.x){ if(force || b._oc===undefined || (psf+i)%8===0){ ray.ray.origin.copy(pos); ray.ray.direction.copy(s.v).sub(pos).normalize(); b._oc = blocked(ray.ray,d); } if(b._oc) on=false; } if(on){ b.style.transform=`translate(${(v3.x*.5+.5)*w}px,${(-v3.y*.5+.5)*h}px)`; b.style.setProperty('--s', clamp(1.25-d*.14,.7,1.1)); } if(b._on!==on){ b._on=on; b.classList.toggle('on',on); b.tabIndex=on?0:-1; } } }
+  let psf = 0; function placeSpots(force){ const w=innerWidth,h=innerHeight; psf++; for(let i=0;i<el.length;i++){ const s=SPOTS[i], b=el[i]; v3.copy(s.v).project(cam); const d = s.v.distanceTo(pos); let on = showSpots && !gated && active===null && !tour.on && !fly && vis(s) && v3.z<1 && Math.abs(v3.x)<.97 && Math.abs(v3.y)<.93 && d<(s.r||4.4); if(on && !s.x){ if(force || b._oc===undefined || (psf+i)%8===0){ ray.ray.origin.copy(pos); ray.ray.direction.copy(s.v).sub(pos).normalize(); b._oc = blocked(ray.ray,d); } if(b._oc) on=false; } if(on){ b._x = (v3.x*.5+.5)*w; b._y = (-v3.y*.5+.5)*h; b.style.transform=`translate(${b._x}px,${b._y}px)`; b.style.setProperty('--s', clamp(1.25-d*.14,.7,1.1)); } if(b._on!==on){ b._on=on; b.classList.toggle('on',on); b.tabIndex=on?0:-1; } } }
   function spot(i){ const list = SPOTS.map((s,k)=>k).filter(k => vis(SPOTS[k])); if(!list.length) return; let j = list.indexOf(i); if(j<0){ const n=SPOTS.length; i=((i%n)+n)%n; const st = i>(active??0)||active===null?1:-1; for(let k=0;k<n && !vis(SPOTS[i]);k++) i=((i+st)%n+n)%n; } if(document.activeElement?.classList.contains('hs')) setTimeout(()=>$('cd-q').focus({preventScroll:true}),30); active = i; const s = SPOTS[i]; const por = innerWidth<innerHeight; const p = T(...s.p), t = T(...(s.t||s.a)); if(por) p.sub(t).multiplyScalar(1.22).add(t); if(s.door!==undefined) doorT = s.door; flyTo(p,t,{fov:por?70:(s.f||46), ap:s.ap ?? .006}); ui.card(i, list.indexOf(i), list.length); }
 
   // ---------- tour
